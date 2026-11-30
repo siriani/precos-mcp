@@ -7,7 +7,7 @@ Each product is scheduled once a week, but in practice only 29% of current price
 
 Basketgraph is the product name, run by Nallaworks. The repo, the URLs and the `precos://` resources use the older name "Precos".
 
-- Website: https://precos.lapps.studio
+- Website: https://precos.lapps.studio/?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch
 - REST base: https://precos.lapps.studio/api/v1 (OpenAPI 3.1: https://precos.lapps.studio/api/v1/openapi.json)
 - Source (MCP server and demo, GPL-3.0): https://github.com/siriani/precos-mcp
 
@@ -27,10 +27,10 @@ with `DEMO DATA (synthetic, not real prices).` Use it to try the tools, never to
 
 ## Get a key
 
-Free and instant: generate a key at https://precos.lapps.studio/chave?utm_source=readme (no email, no sign-up; the key is shown once). One key works for MCP and REST, and the limits below are shared between them.
+Free and instant: generate a key at https://precos.lapps.studio/chave?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch (no email, no sign-up; the key is shown once). One key works for MCP and REST, and the limits below are shared between them.
 
 - Keys are issued by the form, with a daily limit per IP and overall. If the form is full, try again the next day. Never post personal data or keys in an issue; to revoke a key, open an issue at https://github.com/siriani/precos-mcp/issues with only the key prefix (first 12 characters).
-- The free plan is 30 calls per minute and 100 per day, per key. There is no paid plan yet: if that does not fit, ask on https://precos.lapps.studio/contato?utm_source=readme and say what you are building.
+- The free plan is 30 calls per minute and 100 per day, per key. There is no paid plan yet: if that does not fit, ask on https://precos.lapps.studio/contato?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch and say what you are building.
 
 ## Connect (remote MCP)
 
@@ -72,6 +72,14 @@ All tools are read-only.
 | `list_locations` | Covered states and cities (Brazil only), with store count and data freshness. Call this when unsure whether a city is covered. |
 | `list_stores` | Monitored stores and how fresh each one is. |
 | `list_categories` | Product categories available for filtering. |
+
+## Three things to ask your agent
+
+Once the server is connected, plain questions are enough; the agent picks the tools. Each example lists the calls it usually makes. Answers depend on what was collected for that city, so check `age_hours` and `omitted_stale` before trusting a price.
+
+1. **"Where is rice cheapest in Marília?"** `search_products` with `{"query": "arroz", "city": "Marilia"}` to get a `product_id`, then `get_prices` with `{"product_id": <id>, "city": "Marilia"}`. You get the stores, cheapest first, each price with its capture time. Ask for `max_age_days: 7` if you only want recent prices.
+2. **"What does the family-of-three basket cost in Marília, and is it going up?"** `list_baskets` for the slug (basket slugs are in Portuguese), then `get_basket` with `{"slug": "familia-3-pessoas", "city": "Marilia"}`. The answer has the total, the 7- and 30-day change and the item coverage: a basket where only some items have a recent price is a partial total, and the response says so.
+3. **"Which store is cheapest for this shopping list?"** `compare_basket` with `{"city": "Marilia", "items": [{"query": "arroz 5kg"}, {"query": "feijao carioca 1kg"}, {"query": "leite integral 1l"}]}`. It returns the total per store, the cheapest store and the cheapest split between two stores. Items a store does not have are listed in `items_missing`, not counted as zero.
 
 ## Example call
 
@@ -197,4 +205,4 @@ answer. `precos://methodology` opens only in an MCP client; where a link cannot 
 Retail prices observed on retailer websites by Basketgraph (https://precos.lapps.studio). Methodology: precos://methodology.
 ```
 
-Questions: https://precos.lapps.studio/contato or https://github.com/siriani/precos-mcp/issues. Code license: see `LICENSE`.
+Questions: https://precos.lapps.studio/contato?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch or https://github.com/siriani/precos-mcp/issues. Code license: see `LICENSE`.
