@@ -55,6 +55,12 @@ The same server as JSON, in the Claude Code format. other clients name the field
 }
 ```
 
+## Listings
+
+[![siriani/precos-mcp MCP server](https://glama.ai/mcp/servers/siriani/precos-mcp/badges/score.svg)](https://glama.ai/mcp/servers/siriani/precos-mcp)
+
+Browse the tools, check the quality score, or try the server online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Glama listing](https://glama.ai/mcp/servers/siriani/precos-mcp). The server is also in the official MCP Registry as `io.github.siriani/precos-mcp`.
+
 ## Tools
 
 All tools are read-only.
