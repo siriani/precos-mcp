@@ -3,7 +3,7 @@
   "name": "io.github.siriani/precos-mcp",
   "title": "Precos API",
   "description": "Prices of Brazilian supermarkets, collected weekly from retailer websites.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "websiteUrl": "https://precos.lapps.studio",
   "repository": {
     "url": "https://github.com/siriani/precos-mcp",
@@ -16,8 +16,8 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "API key sent as a Bearer token. Get one from https://precos.lapps.studio.",
-          "isRequired": true,
+          "description": "Free API key (recommended, 100 calls a day) sent as a Bearer token; get it at https://precos.lapps.studio/chave#en. Without a key, each tools/call costs US$0.003 to US$0.015, paid with x402 v1 (USDC on Base); a client that cannot pay that way gets HTTP 402.",
+          "isRequired": false,
           "isSecret": true,
           "format": "string",
           "value": "Bearer {api_key}",
