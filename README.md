@@ -30,11 +30,11 @@ with `DEMO DATA (synthetic, not real prices).` Use it to try the tools, never to
 Free and instant: generate a key at https://precos.lapps.studio/chave?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch (no email, no sign-up; the key is shown once). One key works for MCP and REST, and the limits below are shared between them.
 
 - Keys are issued by the form, with a daily limit per IP and overall. If the form is full, try again the next day. Never post personal data or keys in an issue; to revoke a key, open an issue at https://github.com/siriani/precos-mcp/issues with only the key prefix (first 12 characters).
-- The free plan is 30 calls per minute and 100 per day, per key. There is no paid plan yet: if that does not fit, ask on https://precos.lapps.studio/contato?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch and say what you are building.
+- The free plan is 30 calls per minute and 100 per day, per key. Need more, or no key at all? Pay per call with x402 (below), or ask on https://precos.lapps.studio/contato?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch.
 
 ## Connect (remote MCP)
 
-Streamable HTTP at `https://mcp-precos.lapps.studio/mcp`. Authenticate with `Authorization: Bearer <key>`; no other auth header is supported.
+Streamable HTTP at `https://mcp-precos.lapps.studio/mcp`. Authenticate with `Authorization: Bearer <key>`, or send no key and pay per call with x402.
 Claude Code (one command):
 
 ```bash
@@ -60,6 +60,19 @@ The same server as JSON, in the Claude Code format. other clients name the field
 [![siriani/precos-mcp MCP server](https://glama.ai/mcp/servers/siriani/precos-mcp/badges/score.svg)](https://glama.ai/mcp/servers/siriani/precos-mcp)
 
 Browse the tools, check the quality score, or try the server online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Glama listing](https://glama.ai/mcp/servers/siriani/precos-mcp). The server is also in the official MCP Registry as `io.github.siriani/precos-mcp`.
+
+## Pay per call with x402 (no key)
+
+With a free key (30 calls per minute, 100 per day) you pay nothing. A `tools/call` sent without a key returns HTTP 402 with the payment requirements: x402 v1 only, scheme `exact`, USDC on Base (x402 is a protocol for paying per HTTP request).
+An x402-capable client, with a wallet holding USDC on Base, signs the payment and repeats the call with `X-PAYMENT`; the receipt comes in `X-PAYMENT-RESPONSE`.
+
+- US$0.003 per call; US$0.015 for `get_price_history`, `compare_basket`, `get_basket` and `get_price_index`.
+- You are charged when the tool answers without an error, even with no results. A tool error is not charged. Product names are in Portuguese: search `arroz`, not `rice`.
+- Requests with a key are never charged.
+- `initialize`, `tools/list` and resources are free (these free calls share a limit of 60 per minute for the whole server). Read `precos://coverage` first to check that your city is covered.
+- An MCP client that cannot sign x402 payments needs a key: get a free one at https://precos.lapps.studio/chave?utm_source=github&utm_medium=readme&utm_campaign=mcp-launch#en.
+
+Python example: https://precos.lapps.studio/llms.txt. The REST API takes the same payment (x402 v2 or v1). Terms and refunds: https://precos.lapps.studio/termos#en.
 
 ## Tools
 
@@ -186,7 +199,8 @@ endpoints are in the OpenAPI spec above. Responses include `country`, `currency`
 Errors are `{"error": {"code": "...", "message": "...", "hint": "...", "docs": "..."}}` with a matching HTTP status.
 
 - Free plan: 30 calls per minute and 100 per day, per key.
-- 401 `unauthorized`: key missing or invalid. Send only `Authorization: Bearer <key>`.
+- 401 `unauthorized`: key invalid. Send only `Authorization: Bearer <key>`.
+- 402: no key on a tool call or REST data route; the body carries the x402 payment requirements.
 - 429 `rate_limited`: minute or day limit hit. REST sends a `Retry-After` header with the seconds to wait. MCP says how many seconds to wait when the minute limit is hit; the day limit resets at 00:00 UTC.
 - 503 `rate_limiter_unavailable`: the limiter is down, so the request was rejected. Retry with a delay.
 - 504 `query_timeout`: narrow the filter and retry.

@@ -1,6 +1,6 @@
 # Basketgraph
 
-> Basketgraph (https://precos.lapps.studio) collects supermarket prices from retailer websites and publishes them for AI agents and researchers. Coverage is 19 states of Brazil, 293 stores. Observations are weekly, not real time.
+> Basketgraph (https://precos.lapps.studio) collects supermarket prices from retailer websites and publishes them for AI agents and researchers. On 2026-12-27, 109 stores in 20 Brazilian states and the Federal District had prices collected in the previous 30 days. Collection is scheduled weekly, not real time. Use a free API key or pay per call with x402 (US$0.003 to US$0.015).
 
 ## What the data is
 
@@ -11,8 +11,9 @@
 
 ## Freshness
 
-- Collection is scheduled **weekly**; each store is visited in a rotating slot. Not every store is reached every week: on 2026-11-24, 29% of current prices were less than 7 days old and 70% less than 30 days. Always read `age_hours`.
-- The time series starts in **March 2026** and is still growing, so history is short by design. Data as of 2026-11-20.
+- Collection is scheduled **weekly** and not every store is reached every week. On 2026-12-27, 98 of those 109 stores had prices collected in the previous 8 days. Always read `captured_at`.
+- `get_prices` returns only prices collected in the last 14 days unless you set `max_age_days`; older ones are counted in `omitted_stale`.
+- The time series starts in **March 2026** and is still growing, so history is still short.
 - There is no real-time feed and no intraday history. Days without data are omitted, never interpolated.
 
 ## Data limits
@@ -20,14 +21,81 @@
 - Prices marked as replicated are excluded by default (`include_replicated=false`); replicated prices are copied from another store and are not real observations.
 - Products merged by name may be wrong; those have `ean_verified=false`. Only `ean_verified=true` products were matched by barcode.
 - No product images or descriptions are published through the API.
-- Coverage is Brazil only. Prices are in BRL.
+- Coverage is Brazil only (DF, the Federal District, and the states AL, AM, BA, CE, ES, GO, MA, MG, MT, PB, PE, PI, PR, RJ, RN, RO, RS, SC, SE, SP). Prices are in BRL.
+- Product names and categories are in Portuguese, so search in Portuguese (`leite`, `arroz`, `café`).
 
 ## How to access
 
 - [OpenAPI specification](https://precos.lapps.studio/api/v1/openapi.json): machine-readable description of the REST API.
-- MCP server: a streamable-HTTP MCP endpoint with the same eleven tools is live at https://mcp-precos.lapps.studio/mcp (header `Authorization: Bearer <key>`).
+- MCP server: a streamable-HTTP MCP endpoint with the same eleven tools is live at https://mcp-precos.lapps.studio/mcp (with a key, or pay per call).
 - [Website](https://precos.lapps.studio): public pages for products, stores and cities.
-- Authentication: the REST API requires an API key sent as `Authorization: Bearer <key>`. Responses include `as_of`, `country`, `currency` and `attribution`.
+- Authentication (REST and MCP): a free API key sent as `Authorization: Bearer <key>` (30 calls per minute and 100 per day, shared by REST and MCP; get it at https://precos.lapps.studio/chave#en), or no key and pay per call (below). An invalid key returns HTTP 401. Responses include `as_of`, `country`, `currency` and `attribution`.
+- First free call: `curl -H "Authorization: Bearer <key>" "https://precos.lapps.studio/api/v1/products/search?query=arroz&city=Marilia"`. For MCP in Claude Code: `claude mcp add --transport http precos https://mcp-precos.lapps.studio/mcp --header "Authorization: Bearer <key>"`.
+- Search in Portuguese (`arroz`, not `rice`): product names and categories are in Portuguese.
+- Pay per call with x402 (scheme `exact`) on the REST API and on the MCP server, with no API key and no sign-up (x402 is an open protocol for paying per HTTP request, using status 402). A request without an API key to any REST data route, or an MCP `tools/call` without a key, returns HTTP 402 with the payment requirements. On MCP, `initialize`, `tools/list`, `resources/list`, `resources/read` and `ping` are free without a key; these free keyless calls share a limit of 60 per minute for the whole server.
+- How to pay: sign a USDC payment on Base and repeat the request. The REST API accepts x402 v2 and v1; the MCP server accepts v1 only. v1 clients read the requirements from the 402 body (network `base`), send the signed payment in `X-PAYMENT` and read the receipt from `X-PAYMENT-RESPONSE`. v2 clients (REST only) read them from the `PAYMENT-REQUIRED` header (network `eip155:8453`), send `PAYMENT-SIGNATURE` and read `PAYMENT-RESPONSE`. An MCP client that cannot sign x402 payments needs an API key.
+- Billing (keyless calls only; requests with an API key are never charged): you are charged for every REST request answered with HTTP 200 and every MCP `tools/call` answered without an error, including empty results. A tool error is not charged. Payments settle through PayAI, the facilitator (the service that checks and executes the payment), which pays the network (gas) fee, so the wallet needs only USDC.
+- Limits on paid calls (REST only): over 10 per minute from your IP you get HTTP 429; while 2 payments are already in progress (shared by all REST users) you get HTTP 503. Neither is charged; retry after the delay in the `Retry-After` header. No daily quota.
+- Refused payments (REST and MCP): if a payment is refused (for example, not enough USDC) or settlement fails, you get HTTP 402 with the reason and no data. After a failed settlement, check your wallet before retrying.
+- Empty results are charged too. To lower that risk, first check for free that your city is covered (a covered city can still return nothing for a given query): on MCP, read the resource `precos://coverage` without a key; on REST, get a free API key at https://precos.lapps.studio/chave#en, then call `GET https://precos.lapps.studio/api/v1/locations` with the header `Authorization: Bearer <api_key>`.
+- Terms and refunds: https://precos.lapps.studio/termos#en
+
+### First paid call (REST)
+
+```
+# Step 1, no charge: see the payment requirements. "arroz 5kg" is a 5 kg bag of rice; Marilia is a city in Brazil.
+curl -i "https://precos.lapps.studio/api/v1/products/search?query=arroz%205kg&city=Marilia"
+# HTTP 402. The PAYMENT-REQUIRED header (x402 v2) is base64; decoded: "amount":"3000","network":"eip155:8453"
+#             body (x402 v1): "maxAmountRequired":"3000","network":"base"
+# Amounts are in USDC atomic units (6 decimals): 3000 = US$0.003
+```
+
+Step 2: pay for the call with the official Python client (`pip install "x402[requests,evm]==2.32.0"`). You need a wallet with at least 0.003 USDC on Base (no ETH needed); use one that holds only what you intend to spend:
+
+```python
+import os
+from eth_account import Account
+from x402 import x402ClientSync
+from x402.http.clients import x402_requests
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+
+client = x402ClientSync()
+register_exact_evm_client(client, Account.from_key(os.environ["WALLET_PRIVATE_KEY"]))  # set WALLET_PRIVATE_KEY first; it signs the payment
+r = x402_requests(client).get("https://precos.lapps.studio/api/v1/products/search?query=arroz%205kg&city=Marilia")
+print(r.status_code, r.json())
+print(r.headers.get("PAYMENT-RESPONSE"))  # base64 receipt
+```
+
+### First paid call (MCP)
+
+Same client and wallet as above. Send the JSON-RPC `tools/call` without an `Authorization` header; the server is stateless, so no `initialize` is needed first.
+
+```python
+r = x402_requests(client).post(
+    "https://mcp-precos.lapps.studio/mcp",
+    headers={"Accept": "application/json, text/event-stream"},
+    json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+          "params": {"name": "search_products", "arguments": {"query": "arroz 5kg", "city": "Marilia"}}},
+)
+print(r.status_code, r.json())
+print(r.headers.get("X-PAYMENT-RESPONSE"))  # base64 receipt
+```
+
+### Price per paid call (same on REST and MCP)
+
+| Tool | Endpoint | US$ |
+|---|---|---|
+| search_products | GET /api/v1/products/search | 0.003 |
+| get_product | GET /api/v1/products/lookup | 0.003 |
+| get_prices | GET /api/v1/prices | 0.003 |
+| list_baskets | GET /api/v1/baskets | 0.003 |
+| list_locations | GET /api/v1/locations | 0.003 |
+| list_stores | GET /api/v1/stores | 0.003 |
+| list_categories | GET /api/v1/categories | 0.003 |
+| compare_basket | POST /api/v1/baskets/compare | 0.015 |
+| get_price_history | GET /api/v1/prices/history | 0.015 |
+| get_basket | GET /api/v1/baskets/{slug} | 0.015 |
+| get_price_index | GET /api/v1/price-index | 0.015 |
 
 ## Tools
 
@@ -36,27 +104,27 @@ All tools are read-only. Each price they return includes `captured_at` and `age_
 - `search_products`: Search supermarket products by name, brand or barcode (GTIN/EAN). Call this first to get a `product_id`.
 - `get_product`: Product details by `product_id`, `ean` or `slug`, with a current price summary.
 - `get_prices`: Current price of one product in each store of a city or state, cheapest first. Answers "how much is X in Y" and "where is it cheapest".
-- `compare_basket`: Total cost of a shopping list per store in one city, the cheapest store, and the best split across two stores.
-- `get_price_history`: Price series of one product and its change over the period. Observations are at most weekly per store and often sparser; days without data are omitted, never interpolated.
+- `compare_basket`: Compare a grocery list across stores in one Brazilian city, totals in BRL (`list_locations` shows the covered cities). Example arguments: `{"city": "Marilia", "items": [{"query": "leite integral 1l", "quantity": 2}, {"query": "arroz 5kg", "quantity": 1}]}`. For each `query` (Portuguese product name plus package size), every store is priced with its cheapest product that has all the words and that size, so brands can differ; variants you did not name (such as `zero` or, for milk, `em pó`) are left out. Check `stores[].items`; for an exact product send `product_id` or `ean` instead of `query`. Returns the cheapest store (`best_store`) and the best two-store split (`best_split`).
+- `get_price_history`: Price series of one product and its change over the period. Observations are at most weekly per store; days without data are omitted, never interpolated.
 - `list_baskets`: Predefined baskets (family of three, barbecue, ...).
 - `get_basket`: Current cost of a predefined basket in a city or state, with 7- and 30-day change and item coverage.
 - `get_price_index`: Matched-model price index by category and location, with top increases and decreases and the sample size.
 - `list_locations`: Covered countries, states and cities, with store count and data freshness. Call this when unsure whether a city is covered.
-- `list_stores`: Monitored stores and how fresh each one is.
+- `list_stores`: Monitored stores and how fresh each one is. Paginated: repeat with `cursor` until `next_cursor` is null.
 - `list_categories`: Product categories available for filtering.
 
 MCP resources: `precos://methodology` and `precos://coverage`.
 
-## Question blueprints
+## Example questions
 
 - "How much is X in Y?": `search_products` to get the `product_id`, then `get_prices`.
 - "Where is it cheapest?": `get_prices` for a single product, or `compare_basket` for a shopping list.
 - "How did the price of X change over 30 days?": `get_price_history`.
-- "What is the basic basket cost in city Z?": `get_basket`.
+- "What does a predefined basket cost in city Z?": `get_basket`.
 - "Search by barcode": `search_products` with the code, or `get_product` with `ean`.
 
 ## Notes
 
 - Prefer `product_id` over free-text queries once you have one; it avoids wrong matches.
 - If a city is not found, call `list_locations` instead of retrying with other spellings.
-- Attribute data to Basketgraph (https://precos.lapps.studio) when republishing it. Sample datasets: CC BY 4.0. API and MCP access: Terms of use at https://precos.lapps.studio/termos (no resale of the raw data).
+- When you show a price, cite the supermarket chain with its link (required by the Terms); a credit to Basketgraph (https://precos.lapps.studio) is appreciated. Terms of use for the API and MCP server: https://precos.lapps.studio/termos#en (no resale or redistribution of the raw data).
